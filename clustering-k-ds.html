@@ -1,0 +1,1366 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Demostración de K-means y DBSCAN</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <style>
+    :root {
+      --bg: #050816;
+      --bg-card: rgba(17, 24, 39, 0.96);
+      --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.15);
+      --accent-2: #a855f7;
+      --accent-3: #22c55e;
+      --text-main: #f9fafb;
+      --text-muted: #9ca3af;
+      --border-subtle: rgba(148, 163, 184, 0.25);
+      --radius-xl: 18px;
+      --shadow-soft: 0 18px 45px rgba(15, 23, 42, 0.65);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "SF Pro Text",
+        "Segoe UI", sans-serif;
+      background: radial-gradient(circle at top, #0f172a 0, #020617 40%, #020617 100%);
+      color: var(--text-main);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      padding: 32px 16px;
+    }
+
+    .app {
+      width: 100%;
+      max-width: 1200px;
+      background: linear-gradient(145deg, rgba(15, 23, 42, 0.98), rgba(15, 23, 42, 0.92));
+      border-radius: 24px;
+      border: 1px solid rgba(148, 163, 184, 0.33);
+      box-shadow: var(--shadow-soft);
+      padding: 24px 22px 26px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .app::before {
+      content: "";
+      position: absolute;
+      inset: -40%;
+      background:
+        radial-gradient(circle at 0% 0%, rgba(56, 189, 248, 0.09) 0%, transparent 60%),
+        radial-gradient(circle at 100% 0%, rgba(168, 85, 247, 0.1) 0%, transparent 65%),
+        radial-gradient(circle at 120% 110%, rgba(34, 197, 94, 0.09) 0%, transparent 60%);
+      opacity: 0.9;
+      pointer-events: none;
+      z-index: -1;
+    }
+
+    header {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 18px;
+    }
+
+    .eyebrow {
+      font-size: 0.75rem;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--accent);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .eyebrow-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: radial-gradient(circle, #38bdf8, transparent 70%);
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.8);
+    }
+
+    h1 {
+      font-size: clamp(1.6rem, 3vw, 1.9rem);
+      font-weight: 650;
+      letter-spacing: -0.03em;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.35rem;
+      align-items: baseline;
+    }
+
+    h1 span.highlight {
+      background: linear-gradient(135deg, #38bdf8, #a855f7);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .subtitle {
+      font-size: 0.9rem;
+      color: var(--text-muted);
+      max-width: 700px;
+      line-height: 1.45;
+    }
+
+    .chip-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 12px 0 6px;
+    }
+
+    .chip {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(148, 163, 184, 0.5);
+      color: var(--text-muted);
+      background: radial-gradient(circle at 0 0, rgba(148, 163, 184, 0.22), transparent 60%);
+    }
+
+    .dataset-card {
+      margin-top: 10px;
+      margin-bottom: 12px;
+      padding: 12px 13px;
+      border-radius: var(--radius-xl);
+      border: 1px solid rgba(148, 163, 184, 0.5);
+      background: radial-gradient(circle at 0% 0%, rgba(15, 23, 42, 0.9), rgba(15, 23, 42, 0.98));
+      backdrop-filter: blur(16px);
+      display: grid;
+      grid-template-columns: minmax(0, 2.2fr) minmax(0, 1.1fr);
+      gap: 14px;
+      align-items: center;
+    }
+
+    .dataset-card h2 {
+      font-size: 0.9rem;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+
+    .dataset-card p {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      line-height: 1.4;
+    }
+
+    .dataset-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      justify-content: center;
+      font-size: 0.8rem;
+      align-items: flex-end;
+    }
+
+    .badge {
+      padding: 4px 8px;
+      border-radius: 999px;
+      border: 1px solid rgba(148, 163, 184, 0.45);
+      background: radial-gradient(circle at 0 0, rgba(56, 189, 248, 0.15), transparent 60%);
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      color: var(--text-muted);
+    }
+
+    .swatch {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: #38bdf8;
+    }
+    .swatch.purple { background: #a855f7; }
+    .swatch.green { background: #22c55e; }
+
+    .control-card {
+      margin-bottom: 12px;
+      padding: 12px 13px;
+      border-radius: var(--radius-xl);
+      border: 1px solid rgba(148, 163, 184, 0.5);
+      background: radial-gradient(circle at 0% 0%, rgba(15, 23, 42, 0.9), rgba(15, 23, 42, 0.98));
+      backdrop-filter: blur(16px);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .control-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+    }
+
+    .control-header h3 {
+      font-size: 0.9rem;
+      font-weight: 600;
+    }
+
+    .control-header span {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    .stepper-row {
+      display: flex;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .stepper-label {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+    }
+
+    .stepper {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 8px;
+      border-radius: 999px;
+      border: 1px solid rgba(148, 163, 184, 0.5);
+      background: rgba(15, 23, 42, 0.9);
+      min-width: 110px;
+      justify-content: center;
+    }
+
+    .stepper-btn {
+      width: 24px;
+      height: 24px;
+      border-radius: 999px;
+      border: 1px solid rgba(148, 163, 184, 0.8);
+      background: radial-gradient(circle at 30% 30%, rgba(56, 189, 248, 0.35), rgba(15, 23, 42, 1));
+      color: var(--text-main);
+      font-size: 16px;
+      line-height: 1;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+    }
+
+    .stepper-btn:active:not([disabled]) {
+      transform: scale(0.96);
+    }
+
+    .stepper-btn[disabled] {
+      opacity: 0.35;
+      border-color: rgba(148, 163, 184, 0.4);
+      background: rgba(15, 23, 42, 0.9);
+      cursor: default;
+    }
+
+    .stepper-value {
+      min-width: 2.5rem;
+      text-align: center;
+      font-size: 0.85rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    main {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+      margin-top: 6px;
+    }
+
+    @media (max-width: 880px) {
+      .dataset-card {
+        grid-template-columns: 1fr;
+        gap: 8px;
+      }
+      .dataset-meta {
+        align-items: flex-start;
+      }
+      main {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .panel {
+      position: relative;
+      border-radius: var(--radius-xl);
+      border: 1px solid rgba(148, 163, 184, 0.55);
+      background: linear-gradient(150deg, rgba(15, 23, 42, 0.98), rgba(15, 23, 42, 0.92));
+      box-shadow: 0 14px 35px rgba(15, 23, 42, 0.75);
+      padding: 10px 12px 12px;
+      overflow: hidden;
+    }
+
+    .panel::before {
+      content: "";
+      position: absolute;
+      inset: -20%;
+      opacity: 0.7;
+      background:
+        radial-gradient(circle at 0% 0%, rgba(56, 189, 248, 0.22), transparent 55%),
+        radial-gradient(circle at 110% 30%, rgba(168, 85, 247, 0.16), transparent 55%);
+      pointer-events: none;
+      mix-blend-mode: screen;
+    }
+
+    .panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+      position: relative;
+      z-index: 1;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .panel-title {
+      font-size: 0.92rem;
+      font-weight: 580;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .panel-title span.label-pill {
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 0.16em;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid rgba(148, 163, 184, 0.6);
+      color: var(--text-muted);
+    }
+
+    .panel-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .pill {
+      border-radius: 999px;
+      padding: 3px 8px;
+      border: 1px solid rgba(148, 163, 184, 0.6);
+      background: rgba(15, 23, 42, 0.9);
+      backdrop-filter: blur(10px);
+    }
+
+    .pill strong {
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .slider-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.78rem;
+      flex-wrap: nowrap;
+    }
+
+    .slider-row label {
+      white-space: nowrap;
+      color: var(--text-muted);
+    }
+
+    input[type="range"] {
+      width: 120px;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .canvas-wrapper {
+      position: relative;
+      margin: 6px 0 4px;
+      border-radius: 16px;
+      overflow: hidden;
+      border: 1px solid rgba(148, 163, 184, 0.75);
+      background: radial-gradient(circle at 50% 10%, rgba(15, 23, 42, 0.95), rgba(15, 23, 42, 1));
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 260px;
+      cursor: zoom-in;
+    }
+
+    .canvas-label {
+      font-size: 0.7rem;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+      text-align: right;
+    }
+
+    .info {
+      position: relative;
+      z-index: 1;
+      margin-top: 4px;
+      padding-top: 4px;
+      border-top: 1px dashed rgba(148, 163, 184, 0.4);
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      line-height: 1.4;
+      height: 100px;
+      overflow-y: auto;
+    }
+
+    .info strong {
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .info small {
+      display: block;
+      font-size: 0.72rem;
+      opacity: 0.9;
+      margin-top: 3px;
+    }
+
+    footer {
+      margin-top: 10px;
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+
+    /* Etiquetas para valores numéricos (k, iter, eps, minPts) */
+    .value-label {
+      display: inline-block;
+      min-width: 2.4em;
+      text-align: right;
+    }
+
+    /* En escritorio, no romper en varias filas los controles de DBSCAN */
+    @media (min-width: 900px) {
+      #panel-dbscan .panel-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: nowrap;
+  overflow: hidden; /* evita desbordes visibles */
+}
+
+/* Sliders ocupan espacio flexible y se adaptan */
+#panel-dbscan .slider-row {
+  display: flex;
+  align-items: center;
+  flex: 1 1 0; /* 💥 los sliders se encogen antes de salirse */
+  min-width: 0; /* 💥 permite que el flex los reduzca */
+  gap: 6px;
+}
+
+/* El input del slider nunca debe salir del panel */
+#panel-dbscan .slider-row input[type="range"] {
+  flex: 1 1 auto;
+  min-width: 40px;
+}
+
+/* La etiqueta numérica a la derecha nunca se descuadra */
+#panel-dbscan .slider-row .value-label {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* El pill usa solo lo necesario sin empujar */
+#panel-dbscan .pill {
+  white-space: nowrap;
+  flex: 0 0 auto;
+  font-size: 0.78rem;
+}
+    }
+  </style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="eyebrow">
+      <span class="eyebrow-dot"></span>
+      Visualización interactiva
+    </div>
+    <h1>
+      Clustering <span class="highlight">K-means</span> y <span class="highlight">DBSCAN</span>
+    </h1>
+    <p class="subtitle">
+      Explora paso a paso cómo se forman los clusters con dos enfoques clásicos:
+      el algoritmo <strong>K-means (particional)</strong> y el
+      <strong>DBSCAN (basado en densidad)</strong>. Usa los controles para ver cómo
+      evolucionan los grupos según los parámetros.
+    </p>
+    <div class="chip-row">
+      <span class="chip">Iterativo · K-means</span>
+      <span class="chip">Densidad · DBSCAN</span>
+      <span class="chip">Dataset tipo Iris 2D</span>
+      <span class="chip">Total puntos: <strong id="point-count">0</strong></span>
+    </div>
+
+    <section class="dataset-card">
+      <div>
+        <h2>Dataset tipo Iris</h2>
+        <p>
+          Usamos un conjunto de datos <strong>tipo Iris en 2D</strong> con
+          <strong><span id="point-count-text">0</span> puntos</strong>, generados a partir de tres
+          <strong>clases simuladas</strong> de iris:
+          <span style="color:#38bdf8;">Clase 1 (celeste)</span>,
+          <span style="color:#a855f7;">Clase 2 (morado)</span> y
+          <span style="color:#22c55e;">Clase 3 (verde)</span>.
+        </p>
+        <p style="font-size:0.8rem; color:var(--text-muted); margin-top:4px;">
+          En los gráficos, los colores se usan para mostrar los <strong>clusters que forma cada algoritmo con sus parámetros actuales</strong>.
+          No siempre coinciden exactamente con estas tres clases originales, porque los métodos de clustering agrupan solo
+          por forma/posición en el plano.
+        </p>
+      </div>
+      <div class="dataset-meta">
+        <span class="badge">
+          <span class="swatch"></span> Clase 1 (setosa-like · celeste)
+        </span>
+        <span class="badge">
+          <span class="swatch purple"></span> Clase 2 (versicolor-like · morado)
+        </span>
+        <span class="badge">
+          <span class="swatch green"></span> Clase 3 (virginica-like · verde)
+        </span>
+      </div>
+    </section>
+
+    <!-- Control de tamaño del dataset -->
+    <section class="control-card">
+      <div class="control-header">
+        <h3>Control del tamaño del dataset</h3>
+        <span>Rango sugerido: 6 a 120 puntos</span>
+      </div>
+      <div class="stepper-row">
+        <span class="stepper-label">Total de puntos generados:</span>
+        <div class="stepper">
+          <button type="button" id="points-decrease" class="stepper-btn">−</button>
+          <span class="stepper-value" id="total-points-display">60</span>
+          <button type="button" id="points-increase" class="stepper-btn">+</button>
+        </div>
+      </div>
+    </section>
+  </header>
+
+  <main>
+    <!-- Panel K-means -->
+    <section class="panel" id="panel-kmeans">
+      <div class="panel-header">
+        <div class="panel-title">
+          K-means
+          <span class="label-pill">Particional</span>
+        </div>
+        <div class="panel-controls">
+          <div class="pill">
+            Clusters activos: <strong id="kmeans-num-clusters">0</strong>
+          </div>
+          <div class="slider-row">
+            <label for="kmeans-k">k:</label>
+            <input type="range" id="kmeans-k" min="0" max="8" value="0">
+            <span id="kmeans-k-label" class="value-label">3</span>
+          </div>
+          <div class="slider-row">
+            <label for="kmeans-iter">Iteración:</label>
+            <input type="range" id="kmeans-iter" min="0" max="0" value="0">
+            <span id="kmeans-iter-label" class="value-label">0</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="canvas-wrapper">
+        <canvas id="canvas-kmeans" width="520" height="260"></canvas>
+      </div>
+      <div class="canvas-label">
+        Centroides y reasignación · rueda = zoom · arrastrar = desplazar · doble clic = reset
+      </div>
+
+      <div class="info" id="kmeans-info"></div>
+    </section>
+
+    <!-- Panel DBSCAN -->
+    <section class="panel" id="panel-dbscan">
+      <div class="panel-header">
+        <div class="panel-title">
+          DBSCAN
+          <span class="label-pill">Densidad</span>
+        </div>
+        <div class="panel-controls">
+          <div class="pill">
+            Clusters (sin ruido): <strong id="dbscan-num-clusters">0</strong>
+          </div>
+          <div class="slider-row">
+            <label for="dbscan-eps">ε (radio):</label>
+            <input type="range" id="dbscan-eps" min="0" max="100" value="0">
+            <span id="dbscan-eps-label" class="value-label">0.35</span>
+          </div>
+          <div class="slider-row">
+            <label for="dbscan-minpts">minPts:</label>
+            <input type="range" id="dbscan-minpts" min="2" max="10" value="0">
+            <span id="dbscan-minpts-label" class="value-label">4</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="canvas-wrapper">
+        <canvas id="canvas-dbscan" width="520" height="260"></canvas>
+      </div>
+      <div class="canvas-label">
+        Clusters por densidad · rueda = zoom · arrastrar = desplazar · doble clic = reset
+      </div>
+
+      <div class="info" id="dbscan-info"></div>
+    </section>
+  </main>
+
+  <footer>
+    <span>En ambos gráficos, el plano cartesiano muestra la <strong>Característica 1</strong> en el eje X y la <strong>Característica 2</strong> en el eje Y (por ejemplo, largo del sépalo y del pétalo). Cada punto es la posición de una flor según esas dos medidas.</span>
+    <span>En cada visualización, <strong>cada color representa un cluster distinto formado por el algoritmo</strong>. Los puntos del mismo color pertenecen al mismo grupo con los parámetros elegidos. En DBSCAN, los puntos marcados como ruido se muestran en gris.</span>
+    <span>Distancias euclidianas · Colores según cluster · Usa la rueda para hacer zoom y arrastra con el ratón dentro del gráfico para desplazar la vista.</span>
+  </footer>
+</div>
+
+<script>
+  const MIN_POINTS = 6;
+  const MAX_POINTS = 120;
+
+  // Dataset tipo Iris
+  function generateIrisLikeData(totalPoints) {
+    const pts = [];
+    const k = 3;
+
+    const base = Math.floor(totalPoints / k);
+    let rest = totalPoints - base * k;
+    const sizes = [];
+    for (let i = 0; i < k; i++) {
+      const extra = rest > 0 ? 1 : 0;
+      sizes.push(base + extra);
+      if (rest > 0) rest--;
+    }
+
+    function addCluster(centerX, centerY, spreadX, spreadY, n) {
+      for (let i = 0; i < n; i++) {
+        const u1 = Math.random();
+        const u2 = Math.random();
+        const z1 = Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+        const z2 = Math.sqrt(-2 * Math.log(u1)) * Math.sin(2 * Math.PI * u2);
+
+        const x = centerX + z1 * spreadX;
+        const y = centerY + z2 * spreadY;
+        pts.push({ x, y });
+      }
+    }
+
+    addCluster(4.9, 1.5, 0.15, 0.1, sizes[0]);
+    addCluster(5.9, 4.0, 0.25, 0.2, sizes[1]);
+    addCluster(6.7, 5.2, 0.3, 0.25, sizes[2]);
+
+    return pts;
+  }
+
+  const clusterColors = [
+    "#38bdf8", "#a855f7", "#22c55e", "#f97316", "#e11d48",
+    "#facc15", "#2dd4bf", "#6366f1", "#f472b6", "#84cc16"
+  ];
+  const noiseColor = "#6b7280";
+
+  function euclideanSquared(a, b) {
+    const dx = a.x - b.x;
+    const dy = a.y - b.y;
+    return dx * dx + dy * dy;
+  }
+
+  function computeBounds(pts) {
+    let minX = Infinity, maxX = -Infinity;
+    let minY = Infinity, maxY = -Infinity;
+    pts.forEach(p => {
+      if (p.x < minX) minX = p.x;
+      if (p.x > maxX) maxX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.y > maxY) maxY = p.y;
+    });
+    const pad = 0.6;
+    return {
+      minX: minX - pad,
+      maxX: maxX + pad,
+      minY: minY - pad,
+      maxY: maxY + pad
+    };
+  }
+
+  // ---------- K-means con historial ----------
+  function buildKMeansHistory(pts, k, maxIter = 12) {
+    const n = pts.length;
+    if (n === 0 || k <= 0) {
+      return { labelsHistory: [], centroidsHistory: [] };
+    }
+    k = Math.min(k, n);
+
+    // Inicialización aleatoria de centroides (puntos distintos)
+    const used = new Set();
+    const centroids = [];
+    while (centroids.length < k) {
+      const idx = Math.floor(Math.random() * n);
+      if (!used.has(idx)) {
+        used.add(idx);
+        centroids.push({ x: pts[idx].x, y: pts[idx].y });
+      }
+    }
+
+    function assignLabels(centroids) {
+      const labels = new Array(n);
+      for (let i = 0; i < n; i++) {
+        let bestDist = Infinity;
+        let bestIdx = 0;
+        for (let c = 0; c < centroids.length; c++) {
+          const d = euclideanSquared(pts[i], centroids[c]);
+          if (d < bestDist) {
+            bestDist = d;
+            bestIdx = c;
+          }
+        }
+        labels[i] = bestIdx;
+      }
+      return labels;
+    }
+
+    function recomputeCentroids(labels, oldCentroids) {
+      const sums = new Array(k).fill(null).map(() => ({ x: 0, y: 0, count: 0 }));
+      for (let i = 0; i < n; i++) {
+        const c = labels[i];
+        const s = sums[c];
+        s.x += pts[i].x;
+        s.y += pts[i].y;
+        s.count += 1;
+      }
+      const newCentroids = [];
+      for (let c = 0; c < k; c++) {
+        if (sums[c].count > 0) {
+          newCentroids.push({
+            x: sums[c].x / sums[c].count,
+            y: sums[c].y / sums[c].count
+          });
+        } else {
+          // Si un cluster queda vacío, mantenemos el centroide anterior
+          newCentroids.push({ x: oldCentroids[c].x, y: oldCentroids[c].y });
+        }
+      }
+      return newCentroids;
+    }
+
+    const labelsHistory = [];
+    const centroidsHistory = [];
+
+    let currentCentroids = centroids;
+    let currentLabels = assignLabels(currentCentroids);
+
+    for (let iter = 0; iter < maxIter; iter++) {
+      labelsHistory.push(currentLabels.slice());
+      centroidsHistory.push(currentCentroids.map(c => ({ x: c.x, y: c.y })));
+
+      const newCentroids = recomputeCentroids(currentLabels, currentCentroids);
+
+      // Comprobar convergencia (centroides sin cambio significativo)
+      let moved = false;
+      for (let c = 0; c < k; c++) {
+        const dx = newCentroids[c].x - currentCentroids[c].x;
+        const dy = newCentroids[c].y - currentCentroids[c].y;
+        if (dx * dx + dy * dy > 1e-6) {
+          moved = true;
+          break;
+        }
+      }
+      currentCentroids = newCentroids;
+      if (!moved) break;
+
+      currentLabels = assignLabels(currentCentroids);
+    }
+
+    return { labelsHistory, centroidsHistory };
+  }
+
+  // ---------- DBSCAN ----------
+  function runDBSCAN(pts, eps, minPts) {
+    const n = pts.length;
+    if (n === 0) return { labels: [], clusterCount: 0, noiseCount: 0 };
+
+    const labels = new Array(n).fill(undefined); // undefined: sin visitar, -1: ruido
+    const visited = new Array(n).fill(false);
+    const eps2 = eps * eps;
+    let clusterId = 0;
+
+    function regionQuery(i) {
+      const neighbors = [];
+      for (let j = 0; j < n; j++) {
+        if (euclideanSquared(pts[i], pts[j]) <= eps2) {
+          neighbors.push(j);
+        }
+      }
+      return neighbors;
+    }
+
+    for (let i = 0; i < n; i++) {
+      if (visited[i]) continue;
+      visited[i] = true;
+      const neighbors = regionQuery(i);
+
+      if (neighbors.length < minPts) {
+        labels[i] = -1; // ruido
+      } else {
+        // nuevo cluster
+        const queue = neighbors.slice();
+        labels[i] = clusterId;
+
+        while (queue.length > 0) {
+          const j = queue.shift();
+          if (!visited[j]) {
+            visited[j] = true;
+            const neighbors2 = regionQuery(j);
+            if (neighbors2.length >= minPts) {
+              for (const q of neighbors2) {
+                if (!queue.includes(q)) queue.push(q);
+              }
+            }
+          }
+          if (labels[j] === undefined || labels[j] === -1) {
+            labels[j] = clusterId;
+          }
+        }
+
+        clusterId++;
+      }
+    }
+
+    let noiseCount = 0;
+    for (let i = 0; i < n; i++) {
+      if (labels[i] === -1) noiseCount++;
+    }
+
+    return { labels, clusterCount: clusterId, noiseCount };
+  }
+
+  // ---------- Proyección y dibujo ----------
+  let bounds;
+  let viewBounds;
+  let basePoints = null;
+  let points = [];
+  let totalPoints = 60;
+
+  function projectPoint(p, canvas) {
+    const padding = 28;
+    const { width, height } = canvas;
+    const { minX, maxX, minY, maxY } = viewBounds;
+    const scaleX = (width - 2 * padding) / (maxX - minX || 1);
+    const scaleY = (height - 2 * padding) / (maxY - minY || 1);
+    const x = padding + (p.x - minX) * scaleX;
+    const y = height - padding - (p.y - minY) * scaleY;
+    return { x, y };
+  }
+
+  function drawAxes(ctx, canvas) {
+    const padding = 28;
+    const { width, height } = canvas;
+    const { minX, maxX, minY, maxY } = viewBounds;
+
+    ctx.save();
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.55)";
+    ctx.lineWidth = 1;
+
+    // Ejes
+    ctx.beginPath();
+    ctx.moveTo(padding, height - padding);
+    ctx.lineTo(width - padding, height - padding);
+    ctx.moveTo(padding, height - padding);
+    ctx.lineTo(padding, padding);
+    ctx.stroke();
+
+    const ticks = 4;
+    const axisColor = "rgba(148, 163, 184, 0.9)";
+    ctx.fillStyle = axisColor;
+    ctx.font = "9px system-ui";
+
+    // Ticks y etiquetas eje X
+    for (let i = 0; i <= ticks; i++) {
+      const t = i / ticks;
+      const tx = padding + (width - 2 * padding) * t;
+      const ty = height - padding;
+      ctx.beginPath();
+      ctx.moveTo(tx, ty);
+      ctx.lineTo(tx, ty + 4);
+      ctx.stroke();
+
+      const valX = minX + (maxX - minX) * t;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+      ctx.fillText(valX.toFixed(1), tx, ty + 6);
+    }
+
+    // Ticks y etiquetas eje Y
+    for (let i = 0; i <= ticks; i++) {
+      const t = i / ticks;
+      const ty = height - padding - (height - 2 * padding) * t;
+      const tx = padding;
+      ctx.beginPath();
+      ctx.moveTo(tx, ty);
+      ctx.lineTo(tx - 4, ty);
+      ctx.stroke();
+
+      const valY = minY + (maxY - minY) * t;
+      ctx.textAlign = "right";
+      ctx.textBaseline = "middle";
+      ctx.fillText(valY.toFixed(1), tx - 6, ty);
+    }
+
+    // Etiqueta eje X
+    ctx.fillStyle = axisColor;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "bottom";
+    ctx.fillText("Característica 1", width / 2, height - 4);
+
+    // Etiqueta eje Y
+    ctx.save();
+    ctx.translate(padding - 26, height / 2);
+    ctx.rotate(-Math.PI / 2);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    ctx.fillText("Característica 2", 0, 0);
+    ctx.restore();
+
+    ctx.restore();
+  }
+
+  function drawPoints(canvas, labels, centroids) {
+    const ctx = canvas.getContext("2d");
+    const { width, height } = canvas;
+    ctx.clearRect(0, 0, width, height);
+
+    const grad = ctx.createLinearGradient(0, 0, width, height);
+    grad.addColorStop(0, "#020617");
+    grad.addColorStop(1, "#020617");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, width, height);
+
+    drawAxes(ctx, canvas);
+
+    ctx.font = "10px system-ui";
+    ctx.textBaseline = "top";
+
+    // Puntos
+    points.forEach((p, idx) => {
+      const { x, y } = projectPoint(p, canvas);
+      const label = labels ? labels[idx] : 0;
+
+      let color;
+      if (label === -1) {
+        color = noiseColor;
+      } else {
+        const cidx = (label || 0) % clusterColors.length;
+        color = clusterColors[cidx];
+      }
+
+      const radGrad = ctx.createRadialGradient(x, y, 0, x, y, 14);
+      radGrad.addColorStop(0, color + "55");
+      radGrad.addColorStop(1, "transparent");
+      ctx.fillStyle = radGrad;
+      ctx.beginPath();
+      ctx.arc(x, y, 12, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.fillStyle = "#020617";
+      ctx.arc(x, y, 6.4, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = color;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = "#020617";
+      ctx.arc(x, y, 3.4, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = "rgba(148, 163, 184, 0.9)";
+      ctx.fillText(idx.toString(), x + 8, y - 2);
+    });
+
+    // Centroides (solo K-means)
+    if (centroids && centroids.length) {
+      centroids.forEach((c, ci) => {
+        const { x, y } = projectPoint(c, canvas);
+        const color = clusterColors[ci % clusterColors.length];
+
+        ctx.save();
+        ctx.lineWidth = 2;
+        ctx.fillStyle = "#020617";
+        ctx.strokeStyle = color;
+        const size = 8;
+
+        ctx.beginPath();
+        ctx.rect(x - size, y - size, size * 2, size * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.restore();
+      });
+    }
+  }
+
+  // ---------- Estado global de algoritmos ----------
+  let kMeansLabelsHistory = [];
+  let kMeansCentroidsHistory = [];
+  let currentK = 3;
+
+  let dbscanLabels = [];
+  let dbscanNoiseCount = 0;
+  let epsMin = 0.1;
+  let epsMax = 1.5;
+
+  // ---------- Referencias DOM ----------
+  const canvasKMeans = document.getElementById("canvas-kmeans");
+  const canvasDBSCAN = document.getElementById("canvas-dbscan");
+
+  const kmeansIterRange = document.getElementById("kmeans-iter");
+  const kmeansIterLabel = document.getElementById("kmeans-iter-label");
+  const kmeansKRange = document.getElementById("kmeans-k");
+  const kmeansKLabel = document.getElementById("kmeans-k-label");
+  const kmeansNumClustersLabel = document.getElementById("kmeans-num-clusters");
+  const kmeansInfo = document.getElementById("kmeans-info");
+
+  const dbscanEpsRange = document.getElementById("dbscan-eps");
+  const dbscanEpsLabel = document.getElementById("dbscan-eps-label");
+  const dbscanMinPtsRange = document.getElementById("dbscan-minpts");
+  const dbscanMinPtsLabel = document.getElementById("dbscan-minpts-label");
+  const dbscanNumClustersLabel = document.getElementById("dbscan-num-clusters");
+  const dbscanInfo = document.getElementById("dbscan-info");
+
+  const pointCountChip = document.getElementById("point-count");
+  const pointCountText = document.getElementById("point-count-text");
+  const displayTotalPoints = document.getElementById("total-points-display");
+  const btnDec = document.getElementById("points-decrease");
+  const btnInc = document.getElementById("points-increase");
+
+  function updateStepperButtons() {
+    btnDec.disabled = totalPoints <= MIN_POINTS;
+    btnInc.disabled = totalPoints >= MAX_POINTS;
+  }
+
+  // ---------- K-means: actualización ----------
+  function updateKMeans(iterIndex) {
+    const maxIterIndex = Math.max(kMeansLabelsHistory.length - 1, 0);
+    if (iterIndex < 0) iterIndex = 0;
+    if (iterIndex > maxIterIndex) iterIndex = maxIterIndex;
+
+    kmeansIterRange.value = iterIndex;
+    kmeansIterLabel.textContent = String(iterIndex);
+
+    if (!kMeansLabelsHistory.length) {
+      drawPoints(canvasKMeans, null, null);
+      kmeansNumClustersLabel.textContent = "0";
+      kmeansInfo.innerHTML =
+        "<strong>Sin datos:</strong> ajusta el número de puntos o el valor de k para generar clusters.";
+      return;
+    }
+
+    const labels = kMeansLabelsHistory[iterIndex];
+    const centroids = kMeansCentroidsHistory[iterIndex];
+
+    drawPoints(canvasKMeans, labels, centroids);
+
+    const unique = new Set(labels);
+    kmeansNumClustersLabel.textContent = unique.size.toString();
+
+    if (iterIndex === 0) {
+      kmeansInfo.innerHTML =
+        "<strong>Iteración 0:</strong> centroides iniciales elegidos al azar y primera asignación de puntos." +
+        "<small>Desplaza el slider de iteración para ver cómo se mueven los centroides y se reasignan los puntos.</small>";
+    } else if (iterIndex === maxIterIndex) {
+      kmeansInfo.innerHTML =
+        "<strong>Iteración " + iterIndex + " (final):</strong> K-means ha convergido (o se alcanzó el máximo de iteraciones)." +
+        "<small>Los clusters son estables: mover una iteración más no cambia casi nada.</small>";
+    } else {
+      kmeansInfo.innerHTML =
+        "<strong>Iteración " + iterIndex + ":</strong> los puntos se reasignan al centroide más cercano y los centroides se han vuelto a calcular." +
+        "<small>Observa cómo los colores (clusters) se van ajustando a la estructura del dataset.</small>";
+    }
+  }
+
+  function recomputeKMeans() {
+    if (!points.length) return;
+
+    // Ajustar k para no superar el número de puntos
+    currentK = Math.max(1, Math.min(parseInt(kmeansKRange.value, 10) || 1, points.length));
+    kmeansKRange.max = Math.max(1, points.length);
+    kmeansKRange.value = currentK;
+    kmeansKLabel.textContent = String(currentK);
+
+    const { labelsHistory, centroidsHistory } = buildKMeansHistory(points, currentK, 12);
+    kMeansLabelsHistory = labelsHistory;
+    kMeansCentroidsHistory = centroidsHistory;
+
+    const maxIterIndex = Math.max(kMeansLabelsHistory.length - 1, 0);
+    kmeansIterRange.max = maxIterIndex;
+    if (parseInt(kmeansIterRange.value, 10) > maxIterIndex) {
+      kmeansIterRange.value = 0;
+    }
+    updateKMeans(parseInt(kmeansIterRange.value, 10) || 0);
+  }
+
+  // ---------- DBSCAN: actualización ----------
+  function sliderToEps(v) {
+    const t = v / 100;
+    return epsMin + (epsMax - epsMin) * t;
+  }
+
+  function recomputeDBSCAN() {
+    if (!points.length) return;
+
+    const eps = sliderToEps(parseInt(dbscanEpsRange.value, 10) || 0);
+    const minPts = parseInt(dbscanMinPtsRange.value, 10) || 4;
+
+    dbscanEpsLabel.textContent = eps.toFixed(2);
+    dbscanMinPtsLabel.textContent = String(minPts);
+
+    const { labels, clusterCount, noiseCount } = runDBSCAN(points, eps, minPts);
+    dbscanLabels = labels;
+    dbscanNoiseCount = noiseCount;
+
+    dbscanNumClustersLabel.textContent = clusterCount.toString();
+
+    drawPoints(canvasDBSCAN, dbscanLabels, null);
+
+    if (clusterCount === 0) {
+      dbscanInfo.innerHTML =
+        "<strong>Parámetros actuales:</strong> ε = " + eps.toFixed(2) +
+        ", minPts = " + minPts +
+        ". No se han encontrado clusters (la mayoría de puntos son ruido)." +
+        "<small>Prueba aumentando ε o disminuyendo minPts para formar clusters más grandes.</small>";
+    } else {
+      dbscanInfo.innerHTML =
+        "<strong>Clusters encontrados:</strong> " + clusterCount +
+        " (ruido: " + noiseCount + " puntos)." +
+        "<small>DBSCAN agrupa regiones densas: puntos aislados se marcan en gris como ruido. Ajusta ε y minPts para cambiar la sensibilidad.</small>";
+    }
+  }
+
+  // ---------- Zoom y pan compartido ----------
+  let isPanning = false;
+  let panLastX = 0;
+  let panLastY = 0;
+
+  function resetZoom() {
+    viewBounds = { ...bounds };
+    updateKMeans(parseInt(kmeansIterRange.value, 10) || 0);
+    recomputeDBSCAN();
+  }
+
+  function handleZoom(evt) {
+    evt.preventDefault();
+    const canvas = evt.currentTarget;
+    const rect = canvas.getBoundingClientRect();
+    const xPix = evt.clientX - rect.left;
+    const yPix = evt.clientY - rect.top;
+
+    const padding = 28;
+    const { width, height } = canvas;
+    const { minX, maxX, minY, maxY } = viewBounds;
+
+    const scaleX = (width - 2 * padding) / (maxX - minX || 1);
+    const scaleY = (height - 2 * padding) / (maxY - minY || 1);
+
+    const dataX = minX + (xPix - padding) / scaleX;
+    const dataY = minY + (height - padding - yPix) / scaleY;
+
+    const zoomFactor = evt.deltaY < 0 ? 0.9 : 1.1;
+
+    let newMinX = dataX - (dataX - minX) * zoomFactor;
+    let newMaxX = dataX + (maxX - dataX) * zoomFactor;
+    let newMinY = dataY - (dataY - minY) * zoomFactor;
+    let newMaxY = dataY + (maxY - dataY) * zoomFactor;
+
+    const minWidth = (bounds.maxX - bounds.minX) / 20;
+    const minHeight = (bounds.maxY - bounds.minY) / 20;
+
+    if ((newMaxX - newMinX) < minWidth || (newMaxY - newMinY) < minHeight) return;
+
+    if (newMinX < bounds.minX) newMinX = bounds.minX;
+    if (newMaxX > bounds.maxX) newMaxX = bounds.maxX;
+    if (newMinY < bounds.minY) newMinY = bounds.minY;
+    if (newMaxY > bounds.maxY) newMaxY = bounds.maxY;
+
+    viewBounds = { minX: newMinX, maxX: newMaxX, minY: newMinY, maxY: newMaxY };
+
+    updateKMeans(parseInt(kmeansIterRange.value, 10) || 0);
+    recomputeDBSCAN();
+  }
+
+  function startPan(evt) {
+    if (evt.button !== 0) return;
+    isPanning = true;
+    panLastX = evt.clientX;
+    panLastY = evt.clientY;
+    canvasKMeans.style.cursor = "grabbing";
+    canvasDBSCAN.style.cursor = "grabbing";
+  }
+
+  function movePan(evt) {
+    if (!isPanning) return;
+
+    const canvas = evt.currentTarget;
+    const dxPix = evt.clientX - panLastX;
+    const dyPix = evt.clientY - panLastY;
+    panLastX = evt.clientX;
+    panLastY = evt.clientY;
+
+    const padding = 28;
+    const { width, height } = canvas;
+    const { minX, maxX, minY, maxY } = viewBounds;
+
+    const scaleX = (width - 2 * padding) / (maxX - minX || 1);
+    const scaleY = (height - 2 * padding) / (maxY - minY || 1);
+
+    const dxData = -dxPix / scaleX;
+    const dyData = dyPix / scaleY;
+
+    let newMinX = minX + dxData;
+    let newMaxX = maxX + dxData;
+    let newMinY = minY + dyData;
+    let newMaxY = maxY + dyData;
+
+    const widthData = newMaxX - newMinX;
+    const heightData = newMaxY - newMinY;
+
+    if (newMinX < bounds.minX) {
+      newMinX = bounds.minX;
+      newMaxX = newMinX + widthData;
+    }
+    if (newMaxX > bounds.maxX) {
+      newMaxX = bounds.maxX;
+      newMinX = newMaxX - widthData;
+    }
+    if (newMinY < bounds.minY) {
+      newMinY = bounds.minY;
+      newMaxY = newMinY + heightData;
+    }
+    if (newMaxY > bounds.maxY) {
+      newMaxY = bounds.maxY;
+      newMinY = newMaxY - heightData;
+    }
+
+    viewBounds = { minX: newMinX, maxX: newMaxX, minY: newMinY, maxY: newMaxY };
+
+    updateKMeans(parseInt(kmeansIterRange.value, 10) || 0);
+    recomputeDBSCAN();
+  }
+
+  function endPan() {
+    if (!isPanning) return;
+    isPanning = false;
+    canvasKMeans.style.cursor = "zoom-in";
+    canvasDBSCAN.style.cursor = "zoom-in";
+  }
+
+  // ---------- Dataset + recomputación global ----------
+  function recomputeDataset(n) {
+    n = Math.max(MIN_POINTS, Math.min(n, MAX_POINTS));
+    totalPoints = n;
+    displayTotalPoints.textContent = totalPoints.toString();
+    updateStepperButtons();
+
+    if (!basePoints) {
+      basePoints = generateIrisLikeData(MAX_POINTS);
+    }
+    points = basePoints.slice(0, totalPoints);
+
+    const total = points.length;
+    pointCountChip.textContent = total.toString();
+    pointCountText.textContent = total.toString();
+
+    bounds = computeBounds(points);
+    viewBounds = { ...bounds };
+
+    // Rango de eps en función del tamaño del dataset
+    const dx = bounds.maxX - bounds.minX;
+    const dy = bounds.maxY - bounds.minY;
+    const diag = Math.sqrt(dx * dx + dy * dy);
+    epsMin = diag * 0.03;
+    epsMax = diag * 0.3;
+
+    recomputeKMeans();
+    recomputeDBSCAN();
+  }
+
+  // ---------- Eventos ----------
+  kmeansIterRange.addEventListener("input", (e) => {
+    const step = parseInt(e.target.value, 10);
+    updateKMeans(step);
+  });
+
+  kmeansKRange.addEventListener("input", () => {
+    currentK = parseInt(kmeansKRange.value, 10) || 1;
+    kmeansKLabel.textContent = String(currentK);
+    recomputeKMeans();
+  });
+
+  dbscanEpsRange.addEventListener("input", () => {
+    recomputeDBSCAN();
+  });
+
+  dbscanMinPtsRange.addEventListener("input", () => {
+    recomputeDBSCAN();
+  });
+
+  canvasKMeans.addEventListener("wheel", handleZoom, { passive: false });
+  canvasDBSCAN.addEventListener("wheel", handleZoom, { passive: false });
+
+  canvasKMeans.addEventListener("mousedown", startPan);
+  canvasDBSCAN.addEventListener("mousedown", startPan);
+  canvasKMeans.addEventListener("mousemove", movePan);
+  canvasDBSCAN.addEventListener("mousemove", movePan);
+  window.addEventListener("mouseup", endPan);
+  canvasKMeans.addEventListener("mouseleave", endPan);
+  canvasDBSCAN.addEventListener("mouseleave", endPan);
+
+  canvasKMeans.addEventListener("dblclick", resetZoom);
+  canvasDBSCAN.addEventListener("dblclick", resetZoom);
+
+  btnDec.addEventListener("click", () => {
+    if (totalPoints > MIN_POINTS) {
+      recomputeDataset(totalPoints - 2);
+    }
+  });
+
+  btnInc.addEventListener("click", () => {
+    if (totalPoints < MAX_POINTS) {
+      recomputeDataset(totalPoints + 2);
+    }
+  });
+
+  window.addEventListener("resize", () => {
+    updateKMeans(parseInt(kmeansIterRange.value, 10) || 0);
+    recomputeDBSCAN();
+  });
+
+  // Inicialización
+  recomputeDataset(totalPoints);
+</script>
+</body>
+</html>
