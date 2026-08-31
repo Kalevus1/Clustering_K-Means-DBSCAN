@@ -1,19 +1,4 @@
-# -*- coding: utf-8 -*-
-"""
-Día 8 - Clustering Studio  ·  PySide6
--------------------------------------
-Un mismo motor de agrupamiento (K-means y DBSCAN) con tres usos, en pestañas:
-  🎨 Paleta      -> extrae los colores dominantes de una imagen (K-means sobre píxeles).
-  📊 Mis datos   -> agrupa un CSV de 2 columnas (clientes, alumnos, productos...).
-  📚 Aprende     -> demo educativa paso a paso (dataset tipo Iris 2D).
-
-Versión de escritorio del sistema web. Todo local, sin internet.
-Ejecuta con "ClusteringStudio.bat".
-Autor: KALEVI LATVA AIJO ALEGRIA
-"""
-
 import sys
-
 import numpy as np
 from PIL import Image
 
